@@ -1,0 +1,16 @@
+<%
+  // mode 'club' (padrão): capa de cor sólida com o NOME DO CLUBE, usada na lista de clubes e no perfil.
+  // mode 'book': capa do livro lido no momento (imagem enviada pelo admin), usada na página do clube.
+  //              Sem imagem, cai para a capa de cor com o título e o autor do livro.
+  const sz = typeof size !== 'undefined' ? size : 'md';
+  const mode = typeof cover_mode !== 'undefined' ? cover_mode : 'club';
+  const isBook = mode === 'book';
+  const main = String(isBook ? c.book_title : c.name).trim();
+  const sub = isBook ? c.book_author : null;
+  // Tamanho do texto em % da largura da capa: encolhe para textos longos e palavras grandes
+  const words = main.split(/\s+/);
+  const longest = Math.max(...words.map((w) => w.length));
+  const fs = Math.max(6, Math.min(14, 128 / longest, 74 / Math.sqrt(main.length))).toFixed(1);
+%>
+<% if (isBook && c.has_cover) { %><img class="cover <%= sz %>" src="/img/club/<%= c.id %>" alt="Capa de <%= c.book_title %>">
+<% } else { %><div class="cover generic <%= sz %>" style="background:<%= c.cover_color %>;color:<%= textOn(c.cover_color) %>" role="img" aria-label="<%= isBook ? 'Capa de ' + c.book_title : 'Capa do ' + c.name %>"><div class="in"><strong style="font-size:<%= fs %>cqw"><%= main %></strong><% if (sub) { %><span><%= sub %></span><% } %></div></div><% } %>
