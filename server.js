@@ -112,6 +112,26 @@ app.post('/register', wrap(async (req, res) => {
   res.redirect('/login?registered=1');
 }));
 
+/* ---------- Limite de tentativas de login ---------- */
+
+const MAX_TENTATIVAS = 5;               // erros permitidos
+const JANELA_MS = 15 * 60 * 1000;       // período em que os erros são contados
+const BLOQUEIO_MS = 15 * 60 * 1000;     // tempo de espera após estourar o limite
+const tentativas = new Map();           // chave -> { count, first, lockedUntil }
+
+const chaveLogin = (req, email) =>
+  `${req.ip}|${String(email || '').trim().toLowerCase().slice(0, 100)}`;
+const minutos = (ms) => Math.ceil(ms / 60000);
+
+// limpa registros antigos para não crescer sem fim
+setInterval(() => {
+  const now = Date.now();
+  for (const [k, v] of tentativas) {
+    if (v.lockedUntil <= now && now - v.first > JANELA_MS) tentativas.delete(k);
+  }
+}, 10 * 60 * 1000).unref();
+
+
 app.get('/login', (req, res) => {
   const next = safeNext(req.query.next);
   if (next) req.session.returnTo = next;
@@ -120,10 +140,44 @@ app.get('/login', (req, res) => {
 
 app.post('/login', wrap(async (req, res, next) => {
   const { email, password } = req.body;
+  const key = chaveLogin(req, email);
+  const now = Date.now();
+
+  let t = tentativas.get(key);
+  if (t && t.lockedUntil <= now && now - t.first > JANELA_MS) { // bloqueio/janela expirou
+    tentativas.delete(key);
+    t = undefined;
+  }
+
+  // ainda bloqueado: nem confere a senha
+  if (t && t.lockedUntil > now) {
+    return res.status(429).render('login', {
+      error: `Muitas tentativas. Tente novamente em ${minutos(t.lockedUntil - now)} min.`,
+      info: null
+    });
+  }
+
   const u = email ? await get(`SELECT id, name, password, role FROM users WHERE email = $1`, [email.trim().toLowerCase()]) : null;
   if (!u || !(await bcrypt.compare(password || '', u.password))) {
-    return res.status(401).render('login', { error: 'E-mail ou senha incorretos.', info: null });
+    t = t || { count: 0, first: now, lockedUntil: 0 };
+    t.count++;
+    tentativas.set(key, t);
+    if (t.count >= MAX_TENTATIVAS) {
+      t.lockedUntil = now + BLOQUEIO_MS;
+      return res.status(429).render('login', {
+        error: `Muitas tentativas. Tente novamente em ${minutos(BLOQUEIO_MS)} min.`,
+        info: null
+      });
+    }
+    const restam = MAX_TENTATIVAS - t.count;
+    return res.status(401).render('login', {
+      error: `E-mail ou senha incorretos. ${restam === 1 ? 'Resta 1 tentativa' : `Restam ${restam} tentativas`}.`,
+      info: null
+    });
   }
+
+  tentativas.delete(key); // login ok: zera o contador
+
   const dest = safeNext(req.session.returnTo) || '/';
   req.session.regenerate((err) => {
     if (err) return next(err);
