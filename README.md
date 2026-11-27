@@ -2,8 +2,7 @@
 
 Site de clubes de leitura desenvolvido para a disciplina de Desenvolvimento Web (IFSP – Campus São Paulo), com o tema **“Do virtual ao presencial”**.
 
-**Site publicado no Render:** _(colar aqui a URL gerada pelo Render, no formato `https://nome-do-servico.onrender.com`)_
-**Integrantes:** _(adicionar os nomes do grupo)_
+**Site publicado no Render:** https://clube-de-leitura-ifsp.onrender.com/
 
 ## Objetivo
 
